@@ -4,3 +4,6 @@ primaryColor = "#A855F7"
 backgroundColor = "#1B1C20"
 secondaryBackgroundColor = "#141518"
 textColor = "#F7F7F8"
+
+[server]
+enableWebsocketCompression = false
