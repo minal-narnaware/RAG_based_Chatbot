@@ -9,7 +9,7 @@ services:
       python -m src.chunking
       python -m src.embedding
       python -m src.vectorstore
-    startCommand: python -m src.ui
+    startCommand: PYTHONPATH=/opt/render/project/src${PYTHONPATH:+:$PYTHONPATH} python -m src.ui
     healthCheckPath: /_stcore/health
     envVars:
       - key: PYTHON_VERSION
