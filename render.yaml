@@ -9,7 +9,7 @@ services:
       python -m src.chunking
       python -m src.embedding
       python -m src.vectorstore
-    startCommand: streamlit run src/ui/app.py --server.address 0.0.0.0 --server.port $PORT
+    startCommand: python -m src.ui
     healthCheckPath: /_stcore/health
     envVars:
       - key: PYTHON_VERSION
