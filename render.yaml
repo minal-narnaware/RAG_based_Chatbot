@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: hdfc-fqa-chatbot
+    runtime: python
+    plan: free
+    buildCommand: |-
+      pip install -r requirements.txt
+      python -m src.loading
+      python -m src.chunking
+      python -m src.embedding
+      python -m src.vectorstore
+    startCommand: streamlit run src/ui/app.py --server.address 0.0.0.0 --server.port $PORT
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
