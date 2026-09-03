@@ -11,7 +11,13 @@ def main() -> None:
     cmd = [sys.executable, "-m", "streamlit", "run", str(app)]
     port = os.environ.get("PORT")
     if port:
-        cmd += ["--server.address", "0.0.0.0", "--server.port", port]
+        cmd += [
+            "--server.address", "0.0.0.0",
+            "--server.port", port,
+            "--server.headless", "true",
+            "--server.enableCORS", "false",
+            "--server.enableXsrfProtection", "false",
+        ]
     sys.exit(subprocess.call(cmd))
 
 
