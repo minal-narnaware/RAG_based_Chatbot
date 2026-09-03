@@ -529,6 +529,13 @@ st.markdown(
       }
       .answer-text { line-height: 1.65; font-size: 1.05rem; color: var(--text-primary); }
       .answer-text .answer-label { font-weight: 700; color: var(--accent-b); }
+      .answer-text .stream-cursor {
+        display: inline-block; width: 0.5em; height: 1em; margin-left: 2px;
+        vertical-align: -0.15em; background: var(--accent-b);
+        animation: stream-blink 0.9s steps(2, start) infinite;
+      }
+      @keyframes stream-blink { to { visibility: hidden; } }
+      .answer-text.status { color: var(--text-secondary); font-style: italic; }
       .answer-meta { border-top: 1px solid var(--border); margin-top: 0.75rem; padding-top: 0.6rem; }
       .source-line { color: var(--text-secondary); font-size: 0.875rem; margin-top: 0.3rem; line-height: 1.5; }
       .source-line .label { color: var(--accent-b); font-weight: 600; }
@@ -721,23 +728,58 @@ def _user_message_html(text: str) -> str:
     )
 
 
-def _assistant_message_html(result: dict, uid: str) -> str:
+def _assistant_row_html(content_html: str) -> str:
     return (
         '<div class="chat-row assistant-row">'
         f'<div class="chat-avatar groww-avatar">'
         f'<img src="{GROWWBOT_IMG_DATA_URI}" alt="Growwbot" /></div>'
         '<div class="chat-main">'
         '<div class="chat-name">Growwbot</div>'
-        f"{_answer_content(result)}"
+        f"{content_html}"
         "</div></div>"
     )
 
 
+def _assistant_message_html(result: dict, uid: str) -> str:
+    return _assistant_row_html(_answer_content(result))
+
+
+def _assistant_status_html(text: str) -> str:
+    return _assistant_row_html(
+        f'<div class="answer-card"><div class="answer-text status">{text}'
+        '<span class="stream-cursor"></span></div></div>'
+    )
+
+
+def _assistant_streaming_html(partial_text: str) -> str:
+    return _assistant_row_html(
+        '<div class="answer-card">'
+        f'<div class="answer-text"><span class="answer-label">Answer: </span>'
+        f'{partial_text}<span class="stream-cursor"></span></div></div>'
+    )
+
+
 def submit(question: str) -> None:
+    """Record the question and rerun; the answer streams in below the history."""
     st.session_state.messages.append({"role": "user", "content": question})
-    with st.spinner("Searching official sources..."):
-        result = answer_question(question)
+    st.session_state.pending_question = question
+    st.rerun()
+
+
+def stream_answer(question: str) -> None:
+    """Retrieve, then stream Mistral's answer token by token into one placeholder."""
+    slot = st.empty()
+    slot.markdown(_assistant_status_html("Searching official sources"), unsafe_allow_html=True)
+    pieces: list[str] = []
+
+    def on_token(piece: str) -> None:
+        pieces.append(piece)
+        slot.markdown(_assistant_streaming_html("".join(pieces)), unsafe_allow_html=True)
+
+    result = answer_question(question, on_token=on_token)
     st.session_state.messages.append({"role": "assistant", "content": result})
+    uid = str(len(st.session_state.messages) - 1)
+    slot.markdown(_assistant_message_html(result, uid), unsafe_allow_html=True)
 
 
 def _topic_question(topic: str) -> str:
@@ -800,3 +842,7 @@ for idx, message in enumerate(st.session_state.messages):
         st.markdown(_user_message_html(message["content"]), unsafe_allow_html=True)
     else:
         st.markdown(_assistant_message_html(message["content"], str(idx)), unsafe_allow_html=True)
+
+pending_question = st.session_state.pop("pending_question", None)
+if pending_question:
+    stream_answer(pending_question)

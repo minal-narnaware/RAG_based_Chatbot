@@ -8,8 +8,8 @@ from src.loading.corpus import ALLOWED_URLS
 
 # Groww throttles: a page can trickle in for well over a minute, and a slow
 # read must not abort the whole ingest and leave a half-built corpus.
-ATTEMPTS = 3
-BACKOFF_S = 5
+ATTEMPTS = 4
+BACKOFF_S = 15
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 _HEADERS = {
@@ -48,6 +48,7 @@ def _get_with_retries(url: str, timeout_s: float) -> requests.Response:
     """GET with bounded retries on timeouts and throttling/5xx responses."""
     last_error: Exception | None = None
     for attempt in range(1, ATTEMPTS + 1):
+        wait = BACKOFF_S * 2 ** (attempt - 1)
         try:
             response = requests.get(
                 url,
@@ -59,6 +60,7 @@ def _get_with_retries(url: str, timeout_s: float) -> requests.Response:
                 last_error = requests.HTTPError(
                     f"{response.status_code} from {url}", response=response
                 )
+                wait = _retry_after_s(response) or wait
             else:
                 response.raise_for_status()
                 return response
@@ -66,6 +68,14 @@ def _get_with_retries(url: str, timeout_s: float) -> requests.Response:
             last_error = error
             if attempt == ATTEMPTS:
                 break
-        time.sleep(BACKOFF_S * attempt)
+        time.sleep(wait)
 
     raise RuntimeError(f"Giving up on {url} after {ATTEMPTS} attempts") from last_error
+
+
+def _retry_after_s(response: requests.Response) -> float | None:
+    """Seconds from a Retry-After header (Cloudflare sends one with 429), capped."""
+    value = (response.headers.get("Retry-After") or "").strip()
+    if not value.isdigit():
+        return None
+    return min(float(value), 120.0)

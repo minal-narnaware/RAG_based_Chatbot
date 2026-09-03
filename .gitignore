@@ -16,3 +16,6 @@ data/embeddings/*
 !data/embeddings/.gitkeep
 data/chroma/*
 !data/chroma/.gitkeep
+
+# Hugging Face model cache (HF_HOME on Render)
+.hf-cache/

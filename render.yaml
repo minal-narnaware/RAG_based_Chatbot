@@ -9,8 +9,15 @@ services:
       python -m src.chunking
       python -m src.embedding
       python -m src.vectorstore
-    startCommand: PYTHONPATH=/opt/render/project/src${PYTHONPATH:+:$PYTHONPATH} python -m src.ui
+    # HF_HUB_OFFLINE: the model was downloaded into HF_HOME during the build; never hit the Hub at runtime.
+    startCommand: HF_HUB_OFFLINE=1 PYTHONPATH=/opt/render/project/src${PYTHONPATH:+:$PYTHONPATH} python -m src.ui
     healthCheckPath: /_stcore/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      # Keep the Hugging Face cache inside the project dir so the build's download ships with the deploy.
+      - key: HF_HOME
+        value: /opt/render/project/src/.hf-cache
+      # Free Hugging Face read token; lifts the unauthenticated 429 rate limit on model download.
+      - key: HF_TOKEN
+        sync: false

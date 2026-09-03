@@ -18,7 +18,8 @@ def _clarification_message() -> str:
     )
 
 
-def answer_question(question: str) -> dict:
+def answer_question(question: str, on_token=None) -> dict:
+    """Gates → retrieve → generate. `on_token` receives answer text as it streams."""
     question = (question or "").strip()
 
     gate = check_gate(question)
@@ -69,7 +70,7 @@ def answer_question(question: str) -> dict:
             "generation": "none-needed",
         }
 
-    answer = generate(hits, question, slugs)
+    answer = generate(hits, question, slugs, on_token=on_token)
     if answer is None:
         return {
             "question": question,

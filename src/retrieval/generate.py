@@ -2,6 +2,7 @@
 
 import json
 
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import requests
@@ -75,9 +76,12 @@ def generate(
     hits: list[dict],
     question: str,
     slugs: list[str],
+    on_token: Callable[[str], None] | None = None,
 ) -> dict | None:
     """Ask Mistral; attach citation + last-updated deterministically.
 
+    The answer is streamed; `on_token` (if given) sees each text piece as it
+    arrives so a UI can render progressively. The returned dict is complete.
     Returns None when no MISTRAL_API_KEY is set (retrieval still works).
     """
     if not MISTRAL_API_KEY:
@@ -94,25 +98,11 @@ def generate(
         f"Answer in at most 3 sentences from the context only."
     )
 
-    response = requests.post(
-        MISTRAL_API_URL,
-        headers={
-            "Authorization": f"Bearer {MISTRAL_API_KEY}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": MISTRAL_MODEL,
-            "messages": [
-                {"role": "system", "content": _system_prompt()},
-                {"role": "user", "content": user_prompt},
-            ],
-            "max_tokens": MISTRAL_MAX_TOKENS,
-            "temperature": 0.2,
-        },
-        timeout=60,
-    )
-    response.raise_for_status()
-    text = response.json()["choices"][0]["message"]["content"].strip()
+    messages = [
+        {"role": "system", "content": _system_prompt()},
+        {"role": "user", "content": user_prompt},
+    ]
+    text = "".join(_stream_completion(messages, on_token)).strip()
 
     return {
         "text": text,
@@ -120,3 +110,39 @@ def generate(
         "last_updated": ingested_at,
         "factsheet": page_mentions_factsheet(page.slug),
     }
+
+
+def _stream_completion(
+    messages: list[dict],
+    on_token: Callable[[str], None] | None,
+) -> Iterator[str]:
+    """Yield answer text pieces as Mistral streams them (server-sent events)."""
+    with requests.post(
+        MISTRAL_API_URL,
+        headers={
+            "Authorization": f"Bearer {MISTRAL_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": MISTRAL_MODEL,
+            "messages": messages,
+            "max_tokens": MISTRAL_MAX_TOKENS,
+            "temperature": 0.2,
+            "stream": True,
+        },
+        timeout=60,
+        stream=True,
+    ) as response:
+        response.raise_for_status()
+        for line in response.iter_lines(decode_unicode=True):
+            if not line.startswith("data:"):
+                continue
+            data = line[len("data:"):].strip()
+            if data == "[DONE]":
+                break
+            delta = json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
+            if not delta:
+                continue
+            if on_token is not None:
+                on_token(delta)
+            yield delta

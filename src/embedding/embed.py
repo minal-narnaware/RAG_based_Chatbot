@@ -10,12 +10,7 @@ from src.embedding.model import get_model
 def embed_texts(texts: list[str], batch_size: int = 32) -> list[list[float]]:
     if not texts:
         return []
-    vectors = get_model().encode(
-        texts,
-        batch_size=batch_size,
-        normalize_embeddings=True,
-        convert_to_numpy=True,
-    )
+    vectors = get_model().encode(texts, batch_size=batch_size)
     return [v.tolist() for v in vectors]
 
 
